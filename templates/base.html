@@ -1,0 +1,70 @@
+{% load static %}<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}工作台{% endblock %} · 智慧停车管理系统</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230F766E'/%3E%3Ctext x='16' y='23' font-size='19' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'%3EP%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}?v=20261212e">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="{% url 'dashboard' %}">
+      <span class="brand-mark">P</span>
+      <span class="brand-text"><b>智慧停车</b><i>PARKING OS</i></span>
+    </a>
+
+    {% with url_name=request.resolver_match.url_name %}
+    <nav class="mainnav">
+      <a href="{% url 'dashboard' %}" class="{% if url_name == 'dashboard' %}active{% endif %}">数据看板</a>
+      <a href="{% url 'vehicle_list' %}" class="{% if url_name == 'vehicle_list' %}active{% endif %}">车辆档案</a>
+      <a href="{% url 'card_list' %}" class="{% if url_name == 'card_list' %}active{% endif %}">月卡管理</a>
+      <a href="{% url 'lane_list' %}" class="{% if url_name == 'lane_list' %}active{% endif %}">车道管理</a>
+      <a href="{% url 'entry' %}" class="{% if url_name == 'entry' %}active{% endif %}">车辆入场</a>
+      <a href="{% url 'exit' %}" class="{% if url_name == 'exit' %}active{% endif %}">车辆出场</a>
+      <a href="{% url 'space_map' %}" class="{% if url_name == 'space_map' %}active{% endif %}">车位图</a>
+      <a href="{% url 'record_list' %}" class="{% if url_name == 'record_list' %}active{% endif %}">停车记录</a>
+      <a href="{% url 'anomaly_list' %}" class="{% if url_name == 'anomaly_list' %}active{% endif %}">异常台账</a>
+      <a href="{% url 'log_list' %}" class="{% if url_name == 'log_list' %}active{% endif %}">操作日志</a>
+    </nav>
+    {% endwith %}
+
+    <div class="userbox dropdown">
+      <button class="userbtn" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+        <span class="avatar">{{ request.user.username|slice:":1"|upper }}</span>
+        <span class="uname">{{ request.user.username }}</span>
+        <span class="urole">{% if request.user.is_staff %}管理员{% else %}收费员{% endif %}</span>
+        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 3l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+      </button>
+      <ul class="dropdown-menu dropdown-menu-end">
+        <li><span class="dropdown-item-text muted">登录账号：{{ request.user.username }}</span></li>
+        {% if request.user.is_staff %}
+        <li><a class="dropdown-item" href="/admin/" target="_blank" rel="noopener">进入后台配置</a></li>
+        {% endif %}
+        {% if QUICK_LOGIN_ENABLED %}
+        <li><hr class="dropdown-divider"></li>
+        <li><span class="dropdown-item-text muted">快捷切换（开发模式）</span></li>
+        <li><a class="dropdown-item" href="{% url 'quick_login' 'admin' %}">切到管理员 admin</a></li>
+        <li><a class="dropdown-item" href="{% url 'quick_login' 'cashier' %}">切到收费员 cashier</a></li>
+        {% endif %}
+        <li><hr class="dropdown-divider"></li>
+        <li><a class="dropdown-item text-danger" href="{% url 'logout' %}">退出登录</a></li>
+      </ul>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  {% block content %}{% endblock %}
+</main>
+
+<div class="toast-stack" id="toastStack"></div>
+
+<script src="{% static 'vendor/bootstrap.bundle.min.js' %}"></script>
+<script src="{% static 'js/app.js' %}?v=20261212e"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

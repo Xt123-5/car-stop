@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% block title %}月卡管理{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">月卡 / 年卡</h1>
+    <p class="page-sub">同一种模型不同有效期；有效期内出场免收停车费，且权益在进场时刻只判定一次。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="{% url 'card_template' %}">下载导入模板</a>
+    <button class="btn btn-ghost" type="button" data-bs-toggle="modal" data-bs-target="#importModal">Excel 批量导入</button>
+    <button class="btn btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#cardModal">新增月卡</button>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">
+    <form class="toolbar" method="get" action="{% url 'card_list' %}">
+      <input class="form-control" type="text" name="q" value="{{ q }}" placeholder="按车牌 / 卡号搜索">
+      <select class="form-select" name="status">
+        <option value="">全部状态</option>
+        {% for value, label in status_choices %}
+          <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <button class="btn btn-ghost" type="submit">筛选</button>
+      {% if q or status %}<a class="btn btn-ghost" href="{% url 'card_list' %}">重置</a>{% endif %}
+    </form>
+    <span class="panel-note">共 {{ page_obj.paginator.count }} 张</span>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data">
+      <thead>
+        <tr>
+          <th>卡号</th><th>车牌</th><th>类型</th><th>生效日期</th><th>到期日期</th>
+          <th class="right">金额</th><th>状态</th><th>备注</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in page_obj %}
+        <tr>
+          <td class="mono">{{ c.card_no }}</td>
+          <td><span class="plate">{{ c.vehicle.plate }}</span></td>
+          <td>{{ c.get_card_type_display }}</td>
+          <td class="num">{{ c.start_date|date:"Y-m-d" }}</td>
+          <td class="num">{{ c.end_date|date:"Y-m-d" }}</td>
+          <td class="right num">¥{{ c.amount }}</td>
+          <td>
+            {% if c.status == "revoked" %}
+              <span class="pill st-void">已作废</span>
+            {% elif c.is_expired %}
+              <span class="pill st-free">已过期</span>
+            {% else %}
+              <span class="pill st-monthly">有效中</span>
+            {% endif %}
+          </td>
+          <td class="muted">{{ c.remark|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="empty-row"><b>还没有月卡</b>可以先批量导入，或单张新增。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% include "_pager.html" %}
+</div>
+
+<!-- 新增月卡 -->
+<div class="modal fade" id="cardModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">新增月卡 / 年卡</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <div class="modal-body">
+        <form id="cardForm" novalidate>
+          <label class="field-label" for="vehicle">关联车辆<span class="req">*</span></label>
+          <select class="form-select" id="vehicle" name="vehicle" required>
+            {% for v in vehicles %}
+              <option value="{{ v.id }}">{{ v.plate }} · {{ v.owner }}</option>
+            {% endfor %}
+          </select>
+          <div class="field-error" data-error-for="vehicle"></div>
+
+          <label class="field-label" for="card_type">卡类型<span class="req">*</span></label>
+          <select class="form-select" id="card_type" name="card_type">
+            {% for value, label in type_choices %}
+              <option value="{{ value }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+
+          <div class="form-row">
+            <div>
+              <label class="field-label" for="start_date">生效日期<span class="req">*</span></label>
+              <input class="form-control" id="start_date" name="start_date" type="date" required>
+              <div class="field-error" data-error-for="start_date"></div>
+            </div>
+            <div>
+              <label class="field-label" for="end_date">到期日期<span class="req">*</span></label>
+              <input class="form-control" id="end_date" name="end_date" type="date" required>
+              <div class="field-error" data-error-for="end_date"></div>
+            </div>
+          </div>
+
+          <label class="field-label" for="amount">金额（元）<span class="req">*</span></label>
+          <input class="form-control" id="amount" name="amount" type="number" min="0" step="0.01" value="0">
+          <div class="field-error" data-error-for="amount"></div>
+
+          <label class="field-label" for="remark">备注<span class="opt">选填</span></label>
+          <input class="form-control" id="remark" name="remark" maxlength="200">
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" type="button" data-bs-dismiss="modal">取消</button>
+        <button class="btn btn-primary" type="button" id="btnSaveCard">保存</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Excel 导入 -->
+<div class="modal fade" id="importModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Excel 批量导入月卡</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <div class="modal-body">
+        <div class="notice-line" style="margin-bottom:12px">
+          表头：车牌号 / 卡类型(月卡或年卡) / 生效日期 / 到期日期 / 金额 / 备注。
+          车牌没有档案会自动建档（标为临时档案，车主留「待补录」），之后可在车辆档案里补车主信息；已有有效月卡的车辆会被跳过并计数。
+        </div>
+        <form id="importForm">
+          <input class="form-control" type="file" name="file" accept=".xlsx" required>
+        </form>
+        <div id="importResult" style="margin-top:12px"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" type="button" data-bs-dismiss="modal">关闭</button>
+        <button class="btn btn-primary" type="button" id="btnImport">开始导入</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const form = document.getElementById("cardForm");
+  const modal = APP.modal("cardModal");
+
+  document.getElementById("btnSaveCard").addEventListener("click", async function () {
+    APP.clearErrors(form);
+    const res = await APP.post("/api/cards/save/", new FormData(form));
+    if (res.status) {
+      modal.hide();
+      APP.toast("月卡已保存，刷新后可见");
+      setTimeout(() => window.location.reload(), 350);
+    } else {
+      APP.showErrors(form, res.errors);
+      APP.toast(res.error, "error");
+    }
+  });
+
+  document.getElementById("btnImport").addEventListener("click", async function () {
+    const input = document.querySelector("#importForm input[type=file]");
+    if (!input.files.length) { APP.toast("请选择 .xlsx 文件", "warn"); return; }
+    const fd = new FormData();
+    fd.append("file", input.files[0]);
+    const res = await APP.post("/api/cards/import/", fd);
+    const box = document.getElementById("importResult");
+    if (!res.status) { APP.toast(res.error, "error"); return; }
+    const d = res.data;
+    let html = '<div class="notice-line">导入完成：成功 <b>' + d.created + "</b> 条，跳过 <b>" + d.skipped + "</b> 条（已有有效月卡）";
+    if (d.auto_created) {
+      html += "，自动建档 <b>" + d.auto_created + "</b> 台";
+    }
+    html += "。</div>";
+    if (d.auto_created && d.auto_plates && d.auto_plates.length) {
+      html += '<div class="notice-line" style="margin-top:8px">自动建档车牌：' + d.auto_plates.join("、") +
+              (d.auto_created > d.auto_plates.length ? " 等" : "") +
+              "。可到「车辆档案」补充车主与手机号。</div>";
+    }
+    if (d.errors && d.errors.length) {
+      html += '<div class="alert-line" style="margin-top:10px">' + d.errors.join("<br>") + "</div>";
+    }
+    box.innerHTML = html;
+    APP.toast("导入完成：" + d.created + " 条" + (d.auto_created ? "，自动建档 " + d.auto_created + " 台" : ""));
+  });
+})();
+</script>
+{% endblock %}

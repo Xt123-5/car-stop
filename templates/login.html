@@ -1,0 +1,65 @@
+{% load static %}<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>登录 · 智慧停车管理系统</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230F766E'/%3E%3Ctext x='16' y='23' font-size='19' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'%3EP%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body class="login-body">
+  <div class="login-shell">
+    <aside class="login-aside">
+      <div class="brand brand-light">
+        <span class="brand-mark">P</span>
+        <span class="brand-text"><b>智慧停车</b><i>PARKING OS</i></span>
+      </div>
+      <h1>一次通行<br>从抓拍到结账，全程留痕</h1>
+      <ul class="login-points">
+        <li><span>01</span>车道定方向，台账验状态，60 秒幂等去重</li>
+        <li><span>02</span>计费纯函数，跨自然日分段，可人工复算</li>
+        <li><span>03</span>异常独立成台账，处理人、处理时间可追溯</li>
+      </ul>
+      <div class="login-foot">校园 / 园区停车场 · 离线可运行</div>
+    </aside>
+
+    <section class="login-main">
+      <div class="login-card">
+        <h2>签到上岗</h2>
+        <p class="login-sub">请输入账号与验证码，未登录无法访问任何业务页面。</p>
+
+        {% if error %}<div class="alert-line">{{ error }}</div>{% endif %}
+
+        <form method="post" action="{% url 'login' %}{% if request.GET.next %}?next={{ request.GET.next }}{% endif %}">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.GET.next|default:'' }}">
+          <label class="field-label" for="username">账号</label>
+          <input class="form-control" id="username" name="username" value="{{ username }}" autocomplete="username" required autofocus>
+
+          <label class="field-label" for="password">密码</label>
+          <input class="form-control" id="password" type="password" name="password" autocomplete="current-password" required>
+
+          <label class="field-label" for="captcha">验证码</label>
+          <div class="captcha-row">
+            <input class="form-control" id="captcha" name="captcha" maxlength="4" autocomplete="off" required>
+            <img id="captchaImg" src="{% url 'captcha' %}" alt="验证码" title="点击刷新" onclick="this.src='{% url 'captcha' %}?t='+Date.now()">
+          </div>
+
+          <button class="btn btn-primary btn-block" type="submit">进入系统</button>
+        </form>
+
+        <div class="login-hint">默认演示账号：<code>admin / admin123</code>（首次运行种子数据后可用）</div>
+
+        {% if QUICK_LOGIN_ENABLED %}
+        <div class="login-hint" style="margin-top:10px">
+          开发模式快捷登录（跳过账号密码与验证码）：
+          <a href="{% url 'quick_login' 'admin' %}">管理员</a> ·
+          <a href="{% url 'quick_login' 'cashier' %}">收费员</a>
+        </div>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</body>
+</html>

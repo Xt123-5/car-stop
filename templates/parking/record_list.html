@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}停车记录{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">停车记录台账</h1>
+    <p class="page-sub">一条记录 = 一次通行；双抓拍图与计费明细都在记录里，可逐条追溯。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="{% url 'record_export' %}?{{ querystring }}">导出当前筛选</a>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">
+    <form class="toolbar" method="get" action="{% url 'record_list' %}">
+      <input class="form-control" type="text" name="q" value="{{ filters.q }}" placeholder="按车牌搜索">
+      <select class="form-select" name="status">
+        <option value="">全部状态</option>
+        {% for value, label in status_choices %}
+          <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <input class="form-control" type="date" name="date_from" value="{{ filters.date_from }}" style="width:150px">
+      <span class="muted">至</span>
+      <input class="form-control" type="date" name="date_to" value="{{ filters.date_to }}" style="width:150px">
+      <button class="btn btn-ghost" type="submit">筛选</button>
+      {% if querystring %}<a class="btn btn-ghost" href="{% url 'record_list' %}">重置</a>{% endif %}
+    </form>
+    <span class="panel-note">共 {{ page_obj.paginator.count }} 条</span>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data record-table">
+      <thead>
+        <tr>
+          <th>车牌</th>
+          <th>入场时间</th>
+          <th>出场时间</th>
+          <th class="right">时长(分)</th>
+          <th class="right">应收</th>
+          <th class="right">实收</th>
+          <th>状态</th>
+          <th>来源</th>
+          <th>操作员</th>
+          <th class="right" style="width:76px">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in page_obj %}
+        <tr>
+          <td><span class="plate">{{ r.plate }}</span></td>
+          <td class="num">{{ r.entry_time|date:"Y-m-d H:i" }}</td>
+          <td class="num">{{ r.exit_time|date:"Y-m-d H:i"|default:"—" }}</td>
+          <td class="right num">{{ r.duration_minutes|default_if_none:0 }}</td>
+          <td class="right num">{{ r.payable_amount }}</td>
+          <td class="right num">{{ r.paid_amount }}</td>
+          <td><span class="pill st-{{ r.status }}">{{ r.status_label }}</span></td>
+          <td class="muted">{{ r.get_source_display }}</td>
+          <td class="muted">{{ r.operator.username|default:"—" }}</td>
+          <td class="right">
+            {% if r.status != "in" and r.status != "void" %}
+              <button class="btn btn-xs btn-danger-soft js-void" data-id="{{ r.id }}" data-plate="{{ r.plate }}">作废</button>
+            {% else %}
+              <span class="muted">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="10" class="empty-row"><b>没有匹配的记录</b>换个筛选条件，或先去「车辆入场」走一笔。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% include "_pager.html" %}
+</div>
+
+<div class="modal fade" id="voidModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">作废记录</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <div class="modal-body">
+        <div class="notice-line" style="margin-bottom:10px">
+          作废不改历史金额，只把状态置为「已作废」并写入操作日志；如需重新计费请另开一单。
+        </div>
+        <div class="muted" id="voidTarget" style="margin-bottom:8px"></div>
+        <label class="field-label" for="voidReason">作废原因</label>
+        <input class="form-control" id="voidReason" maxlength="120" placeholder="例如：车牌识别错误，重新补录">
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" type="button" data-bs-dismiss="modal">取消</button>
+        <button class="btn btn-danger-soft" type="button" id="btnVoidConfirm">确认作废</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const modal = APP.modal("voidModal");
+  let targetId = null;
+
+  document.addEventListener("click", function (event) {
+    const btn = event.target.closest(".js-void");
+    if (!btn) return;
+    targetId = btn.dataset.id;
+    document.getElementById("voidTarget").textContent = "车牌：" + btn.dataset.plate;
+    document.getElementById("voidReason").value = "";
+    modal.show();
+  });
+
+  document.getElementById("btnVoidConfirm").addEventListener("click", async function () {
+    const reason = document.getElementById("voidReason").value.trim();
+    const fd = new FormData();
+    fd.append("id", targetId);
+    fd.append("reason", reason);
+    const res = await APP.post("/api/records/void/", fd);
+    if (res.status) {
+      APP.toast("已作废，刷新后状态更新");
+      setTimeout(() => window.location.reload(), 300);
+    } else {
+      APP.toast(res.error, "error");
+    }
+  });
+})();
+</script>
+{% endblock %}

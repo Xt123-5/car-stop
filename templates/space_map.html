@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}车位图{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">车位实况图</h1>
+    <p class="page-sub">每一格都挂在一条在场记录上：进场落位、出场释放，点红格直接跳到那台车的流水。</p>
+  </div>
+  <div class="page-actions">
+    <span class="muted" style="font-size:12px;align-self:center">数据时间 {{ updated_at }}</span>
+    <a class="btn btn-ghost" href="{% url 'record_list' %}?status=in">在场车辆</a>
+    <button class="btn btn-primary" type="button" onclick="location.reload()">刷新</button>
+  </div>
+</div>
+
+{% if zones %}
+<div class="metric-grid">
+  <div class="metric">
+    <div class="metric-label">总车位</div>
+    <div class="metric-value">{{ stats.total }}<small>个</small></div>
+    <div class="metric-foot">{{ lot }}</div>
+  </div>
+  <div class="metric danger">
+    <div class="metric-label">已占用</div>
+    <div class="metric-value">{{ stats.occupied }}<small>个</small></div>
+    <div class="metric-foot">按在场记录落位，一格一车</div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">空闲</div>
+    <div class="metric-value">{{ stats.free }}<small>个</small></div>
+    <div class="metric-foot">先到先得，买断位不参与分配</div>
+  </div>
+  <div class="metric blue">
+    <div class="metric-label">占用率</div>
+    <div class="metric-value">{{ stats.rate }}<small>%</small></div>
+    <div class="metric-foot">{{ stats.occupied }} ÷ {{ stats.total }}，实时计算</div>
+  </div>
+  <div class="metric warn">
+    <div class="metric-label">买断 / 固定位</div>
+    <div class="metric-value">{{ stats.fixed }}<small>个</small></div>
+    <div class="metric-foot">只给登记车牌，不对外分配</div>
+  </div>
+</div>
+
+<div class="legend-bar">
+  <span><i class="dot dot-free"></i>空闲</span>
+  <span><i class="dot dot-temp"></i>临停占用</span>
+  <span><i class="dot dot-fixed"></i>买断占用</span>
+  <span><i class="dot dot-fixed-free"></i>买断空位（留位）</span>
+  <span class="legend-note">鼠标悬停看车牌与入场时间，点击跳转流水</span>
+</div>
+
+{% for zone in zones %}
+<div class="panel">
+  <div class="panel-head">
+    <h2 class="panel-title">{{ zone.name }}</h2>
+    <span class="panel-note">占用 {{ zone.occupied }} / {{ zone.total }}</span>
+  </div>
+  <div class="panel-body">
+    <div class="space-grid">
+      {% for s in zone.spaces %}
+        {% if s.occupied %}
+        <a class="space-cell is-occupied{% if s.is_fixed %} is-fixed{% endif %}"
+           href="{% url 'record_list' %}?q={{ s.plate|urlencode }}"
+           title="{{ s.code }} · {{ s.plate }} · {{ s.entry_time }} 入场 · 已停 {{ s.duration }}">
+          <span class="space-code">{{ s.code }}</span>
+          <span class="space-plate">{{ s.plate }}</span>
+          <span class="space-meta">{{ s.duration }}{% if s.is_fixed %} · 买断位{% endif %}</span>
+        </a>
+        {% else %}
+        <div class="space-cell{% if s.is_fixed %} is-fixed-free{% endif %}"
+             title="{{ s.code }} · {{ s.type }}{% if s.owner_plate %} · 登记车牌 {{ s.owner_plate }}{% endif %}">
+          <span class="space-code">{{ s.code }}</span>
+          <span class="space-plate">{% if s.is_fixed %}{{ s.owner_plate|default:"留位" }}{% else %}空闲{% endif %}</span>
+          <span class="space-meta">{{ s.type }}</span>
+        </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endfor %}
+
+<div class="rule-strip">
+  <span><b>落位规则</b>：买断位按登记车牌留位 → 其余车辆按区域、编号先到先得 → 出场或作废立即释放</span>
+  <span>车位与在场记录一一对应，不靠随机着色</span>
+</div>
+{% else %}
+<div class="panel">
+  <div class="panel-head"><h2 class="panel-title">车位数据为空</h2></div>
+  <div class="panel-body">
+    <p class="muted" style="margin:0">当前车场还没有生成车位。执行 <code>py -3.9 manage.py seed_demo --reset</code> 会按 A/B/C 三个区生成 60 个车位，并把在场车辆落位。</p>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

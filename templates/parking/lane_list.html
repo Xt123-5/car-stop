@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block title %}车道管理{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">车道管理</h1>
+    <p class="page-sub">方向是物理事实：入口车道只记进场，出口车道只记出场。停用后立即从进出场下拉里消失。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="{% url 'entry' %}">去入场</a>
+    <button class="btn btn-primary" id="btnAdd" type="button">新增车道</button>
+  </div>
+</div>
+
+<div class="metric-grid">
+  <div class="metric">
+    <div class="metric-label">车道总数</div>
+    <div class="metric-value">{{ stats.total }}<small>条</small></div>
+    <div class="metric-foot">入口 {{ stats.in }} · 出口 {{ stats.out }}</div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">入口车道</div>
+    <div class="metric-value">{{ stats.in }}<small>条</small></div>
+    <div class="metric-foot">至少保留一条启用，否则无法进场</div>
+  </div>
+  <div class="metric blue">
+    <div class="metric-label">出口车道</div>
+    <div class="metric-value">{{ stats.out }}<small>条</small></div>
+    <div class="metric-foot">至少保留一条启用，否则无法出场</div>
+  </div>
+  <div class="metric warn">
+    <div class="metric-label">已停用</div>
+    <div class="metric-value">{{ stats.off }}<small>条</small></div>
+    <div class="metric-foot">保留历史，不再接收通行</div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">
+    <h2 class="panel-title">车道清单</h2>
+    <span class="panel-note">通行量按车道累计 · 有流水的车道只能停用，不能删除</span>
+  </div>
+  <div class="panel-body tight">
+    <div id="laneTableWrap">{{ table_html|safe }}</div>
+  </div>
+</div>
+
+<div class="rule-strip">
+  <span><b>三条硬约束</b>：① 某方向最后一条启用车道不许关 ② 有通行流水的车道不许删 ③ 有流水的车道不许改方向</span>
+  <span>违反任何一条，历史台账就解释不通了</span>
+</div>
+
+<!-- 新增 / 编辑弹窗 -->
+<div class="modal fade" id="laneModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="laneModalTitle">新增车道</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <div class="modal-body">
+        <form id="laneForm" novalidate>
+          <input type="hidden" name="id" id="laneId">
+
+          <label class="field-label" for="laneCode">车道编号<span class="req">*</span></label>
+          <input class="form-control mono" id="laneCode" name="code" placeholder="IN-02" maxlength="16" required>
+          <div class="field-error" data-error-for="code"></div>
+
+          <label class="field-label" for="laneName">车道名称<span class="req">*</span></label>
+          <input class="form-control" id="laneName" name="name" placeholder="东侧入口道" maxlength="32" required>
+          <div class="field-error" data-error-for="name"></div>
+
+          <div class="form-row">
+            <div>
+              <label class="field-label" for="laneDirection">方向<span class="req">*</span></label>
+              <select class="form-select" id="laneDirection" name="direction">
+                {% for value, label in directions %}
+                  <option value="{{ value }}">{{ label }}</option>
+                {% endfor %}
+              </select>
+              <div class="field-error" data-error-for="direction"></div>
+            </div>
+            <div>
+              <label class="field-label" for="laneLot">所属车场<span class="req">*</span></label>
+              <select class="form-select" id="laneLot" name="lot">
+                {% for lot in lots %}
+                  <option value="{{ lot.id }}">{{ lot.name }}</option>
+                {% endfor %}
+              </select>
+              <div class="field-error" data-error-for="lot"></div>
+            </div>
+          </div>
+
+          <p class="muted" style="font-size:12px;margin:10px 0 0">
+            编号全系统唯一；方向一旦产生通行流水就不能再改，只能新建一条并停用旧的。
+          </p>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" type="button" data-bs-dismiss="modal">取消</button>
+        <button class="btn btn-primary" type="button" id="btnSave">保存</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const wrap = document.getElementById("laneTableWrap");
+  const form = document.getElementById("laneForm");
+  const modal = APP.modal("laneModal");
+  const title = document.getElementById("laneModalTitle");
+  const defaultLot = "{{ lots.0.id|default:'' }}";
+
+  function openForCreate() {
+    form.reset();
+    document.getElementById("laneId").value = "";
+    document.getElementById("laneLot").value = defaultLot;
+    title.textContent = "新增车道";
+    APP.clearErrors(form);
+    modal.show();
+    document.getElementById("laneCode").focus();
+  }
+
+  function openForEdit(btn) {
+    form.reset();
+    APP.clearErrors(form);
+    document.getElementById("laneId").value = btn.dataset.id;
+    document.getElementById("laneCode").value = btn.dataset.code || "";
+    document.getElementById("laneName").value = btn.dataset.name || "";
+    document.getElementById("laneDirection").value = btn.dataset.direction || "in";
+    document.getElementById("laneLot").value = btn.dataset.lot || defaultLot;
+    title.textContent = "编辑车道 · " + (btn.dataset.code || "");
+    modal.show();
+  }
+
+  document.getElementById("btnAdd").addEventListener("click", openForCreate);
+
+  wrap.addEventListener("click", async function (event) {
+    const editBtn = event.target.closest(".js-edit");
+    if (editBtn) { openForEdit(editBtn); return; }
+
+    const toggleBtn = event.target.closest(".js-toggle");
+    if (toggleBtn) {
+      const willDisable = toggleBtn.dataset.enabled === "1";
+      const verb = willDisable ? "停用" : "启用";
+      if (!APP.confirm("确定" + verb + "车道 " + toggleBtn.dataset.code + " 吗？" +
+          (willDisable ? "\n停用后该车道不再接收车辆通行，历史记录仍然保留。" : ""))) return;
+      const fd = new FormData();
+      fd.append("id", toggleBtn.dataset.id);
+      const res = await APP.post("/api/lanes/toggle/", fd);
+      if (res.status) {
+        wrap.innerHTML = res.data.table_html;
+        APP.toast("已" + verb + "：" + res.data.code);
+      } else {
+        APP.toast(res.error, "error");
+      }
+      return;
+    }
+
+    const delBtn = event.target.closest(".js-del");
+    if (delBtn) {
+      if (!APP.confirm("确定删除车道 " + delBtn.dataset.code + " 吗？\n有通行流水的车道删不掉，系统会拦下来。")) return;
+      const fd = new FormData();
+      fd.append("id", delBtn.dataset.id);
+      const res = await APP.post("/api/lanes/delete/", fd);
+      if (res.status) {
+        wrap.innerHTML = res.data.table_html;
+        APP.toast("已删除车道");
+      } else {
+        APP.toast(res.error, "error");
+      }
+    }
+  });
+
+  document.getElementById("btnSave").addEventListener("click", async function () {
+    const fd = new FormData(form);
+    APP.clearErrors(form);
+    let res;
+    try {
+      res = await APP.post("/api/lanes/save/", fd);
+    } catch (err) {
+      APP.toast(err.message, "error");
+      return;
+    }
+    if (res.status) {
+      wrap.innerHTML = res.data.table_html;
+      modal.hide();
+      APP.toast("已保存车道：" + res.data.lane.code);
+    } else {
+      APP.showErrors(form, res.errors);
+      APP.toast(res.error, "error");
+    }
+  });
+})();
+</script>
+{% endblock %}

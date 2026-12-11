@@ -1,0 +1,71 @@
+{% load static %}
+<div class="table-wrap">
+  <table class="data">
+    <thead>
+      <tr>
+        <th style="width:56px">照片</th>
+        <th>车牌号</th>
+        <th>车主</th>
+        <th>手机号</th>
+        <th>车型</th>
+        <th>月卡</th>
+        <th class="right" style="width:130px">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for v in page_obj %}
+      <tr>
+        <td>
+          {% if v.photo %}
+            <img src="{{ v.photo.url }}" alt="{{ v.plate }}" style="width:44px;height:30px;object-fit:cover;border-radius:5px;border:1px solid var(--line)">
+          {% else %}
+            <span style="display:inline-flex;width:44px;height:30px;border-radius:5px;background:#F1F5F9;color:#94A3B8;align-items:center;justify-content:center;font-size:10px">无</span>
+          {% endif %}
+        </td>
+        <td><span class="plate {% if v.is_temp %}temp{% endif %}">{{ v.plate }}</span></td>
+        <td>{{ v.owner }}</td>
+        <td class="num">{{ v.phone|default:"—" }}</td>
+        <td>{{ v.get_car_type_display }}</td>
+        <td>
+          {% if v.has_monthly %}
+            <span class="pill st-monthly">有效期至 {{ v.active_card.end_date|date:"m-d" }}</span>
+          {% else %}
+            <span class="pill st-free">临停</span>
+          {% endif %}
+        </td>
+        <td class="right">
+          <button class="btn btn-xs btn-ghost js-edit"
+                  data-id="{{ v.id }}"
+                  data-plate="{{ v.plate }}"
+                  data-owner="{{ v.owner }}"
+                  data-phone="{{ v.phone }}"
+                  data-car-type="{{ v.car_type }}"
+                  data-remark="{{ v.remark }}">编辑</button>
+          <button class="btn btn-xs btn-danger-soft js-del" data-id="{{ v.id }}" data-plate="{{ v.plate }}">删除</button>
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="7" class="empty-row"><b>还没有车辆档案</b>点右上角「新增车辆」建第一条，或先在后台跑一遍种子数据。</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if page_obj.paginator.num_pages > 1 %}
+<div class="pager" data-total="{{ page_obj.paginator.num_pages }}" data-qs="{% if q %}q={{ q|urlencode }}{% endif %}">
+  <div class="pager-info">第 {{ page_obj.number }} / {{ page_obj.paginator.num_pages }} 页 · 共 {{ page_obj.paginator.count }} 条</div>
+  <div class="pager-links">
+    {% if page_obj.has_previous %}
+      <a href="?page={{ page_obj.previous_page_number }}{% if q %}&q={{ q|urlencode }}{% endif %}">上一页</a>
+    {% else %}<span class="disabled">上一页</span>{% endif %}
+    <span class="disabled">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}
+      <a href="?page={{ page_obj.next_page_number }}{% if q %}&q={{ q|urlencode }}{% endif %}">下一页</a>
+    {% else %}<span class="disabled">下一页</span>{% endif %}
+    <span class="pager-jump">
+      <input class="pager-input" type="number" inputmode="numeric" min="1" max="{{ page_obj.paginator.num_pages }}" value="{{ page_obj.number }}" aria-label="跳转页码">
+      <button class="pager-go" type="button">跳转</button>
+    </span>
+  </div>
+</div>
+{% endif %}

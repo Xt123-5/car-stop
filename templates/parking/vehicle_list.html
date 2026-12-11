@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}车辆档案{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">车辆档案</h1>
+    <p class="page-sub">档案是主数据；临停车可以没有档案，但每条流水都会存车牌快照。</p>
+  </div>
+  <div class="page-actions">
+    <button class="btn btn-primary" id="btnAdd" type="button">新增车辆</button>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">
+    <form class="toolbar" method="get" action="{% url 'vehicle_list' %}">
+      <input class="form-control" type="text" name="q" value="{{ q }}" placeholder="按车牌 / 车主 / 手机号搜索">
+      <button class="btn btn-ghost" type="submit">搜索</button>
+      {% if q %}<a class="btn btn-ghost" href="{% url 'vehicle_list' %}">重置</a>{% endif %}
+    </form>
+    <span class="panel-note">共 {{ page_obj.paginator.count }} 辆车</span>
+  </div>
+  <div id="vehicleTableWrap">
+    {{ table_html|safe }}
+  </div>
+</div>
+
+<!-- 新增 / 编辑弹窗 -->
+<div class="modal fade" id="vehicleModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="vehicleModalTitle">新增车辆</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <div class="modal-body">
+        <form id="vehicleForm" enctype="multipart/form-data" novalidate>
+          <input type="hidden" name="id" id="vehicleId">
+          <input type="hidden" name="page" value="{{ page_no }}">
+          <input type="hidden" name="q" value="{{ q }}">
+
+          <div class="form-row">
+            <div>
+              <label class="field-label" for="plate">车牌号<span class="req">*</span></label>
+              <input class="form-control mono" id="plate" name="plate" placeholder="川A12345" maxlength="12" required>
+              <div class="field-error" data-error-for="plate"></div>
+            </div>
+            <div>
+              <label class="field-label" for="owner">车主<span class="req">*</span></label>
+              <input class="form-control" id="owner" name="owner" maxlength="32" required>
+              <div class="field-error" data-error-for="owner"></div>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div>
+              <label class="field-label" for="phone">手机号<span class="opt">选填</span></label>
+              <input class="form-control" id="phone" name="phone" maxlength="20" placeholder="13800138000">
+              <div class="field-error" data-error-for="phone"></div>
+            </div>
+            <div>
+              <label class="field-label" for="car_type">车型<span class="req">*</span></label>
+              <select class="form-select" id="car_type" name="car_type">
+                {% for value, label in car_types %}
+                  <option value="{{ value }}">{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+
+          <label class="field-label" for="photo">车辆照片<span class="opt">选填</span></label>
+          <input class="form-control" id="photo" name="photo" type="file" accept="image/*">
+          <div class="field-error" data-error-for="photo"></div>
+
+          <label class="field-label" for="remark">备注<span class="opt">选填</span></label>
+          <input class="form-control" id="remark" name="remark" maxlength="200">
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" type="button" data-bs-dismiss="modal">取消</button>
+        <button class="btn btn-primary" type="button" id="btnSave">保存</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const wrap = document.getElementById("vehicleTableWrap");
+  const form = document.getElementById("vehicleForm");
+  const modal = APP.modal("vehicleModal");
+  const title = document.getElementById("vehicleModalTitle");
+
+  function openForCreate() {
+    form.reset();
+    document.getElementById("vehicleId").value = "";
+    title.textContent = "新增车辆";
+    APP.clearErrors(form);
+    modal.show();
+    document.getElementById("plate").focus();
+  }
+
+  function openForEdit(btn) {
+    form.reset();
+    APP.clearErrors(form);
+    document.getElementById("vehicleId").value = btn.dataset.id;
+    document.getElementById("plate").value = btn.dataset.plate || "";
+    document.getElementById("owner").value = btn.dataset.owner || "";
+    document.getElementById("phone").value = btn.dataset.phone || "";
+    document.getElementById("remark").value = btn.dataset.remark || "";
+    document.getElementById("car_type").value = btn.dataset.carType || "small";
+    title.textContent = "编辑车辆 · " + (btn.dataset.plate || "");
+    modal.show();
+  }
+
+  document.getElementById("btnAdd").addEventListener("click", openForCreate);
+
+  // 事件委托：局部刷新后按钮依然可用
+  wrap.addEventListener("click", async function (event) {
+    const editBtn = event.target.closest(".js-edit");
+    if (editBtn) { openForEdit(editBtn); return; }
+
+    const delBtn = event.target.closest(".js-del");
+    if (delBtn) {
+      if (!APP.confirm("确定删除车辆档案 " + delBtn.dataset.plate + " 吗？该操作不可撤销。")) return;
+      const fd = new FormData();
+      fd.append("id", delBtn.dataset.id);
+      fd.append("page", "{{ page_no }}");
+      fd.append("q", "{{ q }}");
+      const res = await APP.post("/api/vehicles/delete/", fd);
+      if (res.status) {
+        wrap.innerHTML = res.data.table_html;
+        APP.toast("已删除车辆档案");
+      } else {
+        APP.toast(res.error, "error");
+      }
+    }
+  });
+
+  document.getElementById("btnSave").addEventListener("click", async function () {
+    const fd = new FormData(form);
+    APP.clearErrors(form);
+    let res;
+    try {
+      res = await APP.post("/api/vehicles/save/", fd);
+    } catch (err) {
+      APP.toast(err.message, "error");
+      return;
+    }
+    if (res.status) {
+      wrap.innerHTML = res.data.table_html;
+      modal.hide();
+      APP.toast("已保存：" + res.data.vehicle.plate);
+    } else {
+      APP.showErrors(form, res.errors);
+      APP.toast(res.error, "error");
+    }
+  });
+})();
+</script>
+{% endblock %}

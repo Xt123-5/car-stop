@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}数据看板{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">车场实时看板</h1>
+    <p class="page-sub">全部指标来自数据库实时聚合；断网也能出图，ECharts 已本地化。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="{% url 'record_list' %}">查看台账</a>
+    <a class="btn btn-primary" href="{% url 'entry' %}">开始入场</a>
+  </div>
+</div>
+
+<div class="metric-grid">
+  <div class="metric">
+    <div class="metric-label">今日入场</div>
+    <div class="metric-value">{{ stats.cards.today_in }}<small>辆</small></div>
+    <div class="metric-foot">今日出场 {{ stats.cards.today_out }} 辆</div>
+  </div>
+  <div class="metric blue">
+    <div class="metric-label">在场车辆 / 总车位</div>
+    <div class="metric-value">{{ stats.cards.in_now }}<small>/ {{ stats.cards.total_spaces }}</small></div>
+    <div class="metric-foot">数据来自 status=在场 的未结束记录</div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">车位占用率</div>
+    <div class="metric-value">{{ stats.cards.occupancy }}<small>%</small></div>
+    <div class="metric-foot">在场 ÷ 总车位，实时计算</div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">今日收入</div>
+    <div class="metric-value">¥{{ stats.cards.revenue|floatformat:2 }}</div>
+    <div class="metric-foot">按收款时间统计实收</div>
+  </div>
+  <div class="metric {% if stats.cards.open_anomalies %}danger{% endif %}">
+    <div class="metric-label">待处理异常</div>
+    <div class="metric-value">{{ stats.cards.open_anomalies }}<small>条</small></div>
+    <div class="metric-foot"><a href="{% url 'anomaly_list' %}?status=open" style="color:inherit;text-decoration:underline">去处理 →</a></div>
+  </div>
+  <div class="metric warn">
+    <div class="metric-label">当前计费规则</div>
+    <div class="metric-value" style="font-size:15px;font-weight:700;line-height:1.5;margin-top:8px;">{{ stats.rule_text }}</div>
+    <div class="metric-foot">规则存库，视图不写死</div>
+  </div>
+</div>
+
+<div class="dash-grid">
+  <div class="panel">
+    <div class="panel-head">
+      <h2 class="panel-title">近 7 日收入趋势</h2>
+      <span class="panel-note">单位：元 · 按收款时间聚合</span>
+    </div>
+    <div class="panel-body"><div id="chartTrend" class="chart-box"></div></div>
+  </div>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 class="panel-title">车型分布</h2>
+      <span class="panel-note">近 30 天入场记录</span>
+    </div>
+    <div class="panel-body"><div id="chartType" class="chart-box"></div></div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">
+    <h2 class="panel-title">24 小时进场分布</h2>
+    <span class="panel-note">今日 · 每根柱子是一个小时的进场车次</span>
+  </div>
+  <div class="panel-body"><div id="chartHour" class="chart-box" style="height:238px"></div></div>
+</div>
+
+<div class="rule-strip">
+  <span><b>判定主线</b>：车道定方向 → 台账验状态 → 60 秒幂等去重 → 计费纯函数结算</span>
+  <span>识别阈值 <b>{{ PLATE_THRESHOLD }}</b> ｜ 幂等窗口 <b>{{ IDEMPOTENT_WINDOW }}s</b></span>
+</div>
+
+{{ stats|json_script:"statsData" }}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'vendor/echarts.min.js' %}"></script>
+<script>
+(function () {
+  const stats = JSON.parse(document.getElementById("statsData").textContent);
+  const TEAL = "#0F766E", AMBER = "#B45309", BLUE = "#1D4ED8", SLATE = "#64748B";
+  const baseText = { color: "#334155", fontFamily: '"Segoe UI","Microsoft YaHei",sans-serif', fontSize: 12 };
+  const charts = [];
+
+  function make(id, option) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const chart = echarts.init(el);
+    chart.setOption(option);
+    charts.push(chart);
+  }
+
+  make("chartTrend", {
+    textStyle: baseText,
+    grid: { left: 8, right: 16, top: 22, bottom: 6, containLabel: true },
+    tooltip: { trigger: "axis", valueFormatter: v => "¥" + Number(v).toFixed(2) },
+    xAxis: { type: "category", data: stats.trend.labels, axisLine: { lineStyle: { color: "#DCE3EE" } }, axisTick: { show: false } },
+    yAxis: { type: "value", splitLine: { lineStyle: { color: "#EEF2F7" } }, axisLine: { show: false } },
+    series: [{
+      type: "line", name: "收入", data: stats.trend.values.slice(),
+      smooth: true, symbol: "circle", symbolSize: 7,
+      lineStyle: { color: TEAL, width: 2.5 },
+      itemStyle: { color: TEAL, borderColor: "#fff", borderWidth: 2 },
+      areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+        { offset: 0, color: "rgba(15,118,110,.22)" },
+        { offset: 1, color: "rgba(15,118,110,0)" },
+      ]) },
+    }],
+  });
+
+  make("chartType", {
+    textStyle: baseText,
+    tooltip: { trigger: "item", formatter: "{b}<br/>{c} 辆（{d}%）" },
+    legend: { bottom: 0, icon: "circle", itemWidth: 8, itemHeight: 8, textStyle: { color: SLATE } },
+    color: [TEAL, AMBER, BLUE, "#94A3B8", "#0EA5E9", "#15803D"],
+    series: [{
+      type: "pie", radius: ["42%", "68%"], center: ["50%", "44%"],
+      avoidLabelOverlap: true,
+      itemStyle: { borderColor: "#fff", borderWidth: 2 },
+      label: { show: false },
+      data: stats.types.labels.map((name, i) => ({ name: name, value: stats.types.values[i] })),
+    }],
+  });
+
+  make("chartHour", {
+    textStyle: baseText,
+    grid: { left: 8, right: 16, top: 18, bottom: 4, containLabel: true },
+    tooltip: { trigger: "axis", formatter: p => p[0].axisValue + " 时 · " + p[0].data + " 车次" },
+    xAxis: { type: "category", data: stats.hourly.labels, axisTick: { show: false }, axisLine: { lineStyle: { color: "#DCE3EE" } } },
+    yAxis: { type: "value", splitLine: { lineStyle: { color: "#EEF2F7" } }, axisLine: { show: false } },
+    series: [{
+      type: "bar", data: stats.hourly.values, barWidth: "52%",
+      itemStyle: {
+        borderRadius: [4, 4, 0, 0],
+        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+          { offset: 0, color: "#14B8A6" }, { offset: 1, color: "#0F766E" },
+        ]),
+      },
+    }],
+  });
+
+  window.addEventListener("resize", () => charts.forEach(c => c.resize()));
+})();
+</script>
+{% endblock %}

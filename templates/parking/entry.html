@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}车辆入场{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">车辆入场</h1>
+    <p class="page-sub">车道方向决定业务方向；同车道 60 秒内重复提交按幂等处理，不会重复建单。</p>
+  </div>
+  <div class="page-actions">
+    <span class="engine-badge {% if engine.available %}engine-on{% else %}engine-off{% endif %}">
+      识别引擎：{{ engine.message }}
+    </span>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">抓拍区</h2>
+        <span class="panel-note">无摄像头可点「载入样例」，内置 5 张车牌图轮换演示</span>
+      </div>
+      <div class="panel-body">
+        <label class="field-label" for="laneSelect">入口车道
+          <a href="{% url 'lane_list' %}" style="font-weight:400;margin-left:6px;color:var(--teal)">管理车道</a>
+        </label>
+        <select class="form-select" id="laneSelect">
+          {% for lane in lanes %}
+            <option value="{{ lane.id }}">{{ lane.code }} · {{ lane.name }}（{{ lane.lot.name }}）</option>
+          {% empty %}
+            <option value="">未配置入口车道</option>
+          {% endfor %}
+        </select>
+
+        <div class="capture-shell" style="margin-top:12px">
+          <video id="video" autoplay playsinline muted></video>
+          <div id="shotPreview" style="display:none;position:absolute;inset:0">
+            <img id="shotImg" alt="抓拍图">
+          </div>
+          <div class="capture-overlay">
+            <div class="frame"></div>
+            <div class="hint">把车头对准取景框，车牌保持在中央</div>
+          </div>
+          <div class="capture-empty" id="camPlaceholder">
+            <div style="font-size:30px;opacity:.5">◎</div>
+            摄像头未开启
+          </div>
+        </div>
+
+        <div class="capture-actions">
+          <button class="btn btn-ghost" id="btnStart" type="button">开启摄像头</button>
+          <button class="btn btn-primary" id="btnShot" type="button">抓拍识别</button>
+          <label class="btn btn-ghost mb-0" style="cursor:pointer">
+            上传图片
+            <input type="file" id="fileInput" accept="image/*" hidden>
+          </label>
+          <button class="btn btn-ghost" id="btnDemo" type="button"
+                  data-demo-list="{% static 'demo/plate_qk9777.jpg' %},{% static 'demo/plate_a7531q.jpg' %},{% static 'demo/plate_ajb800.jpg' %},{% static 'demo/plate_b99999.jpg' %},{% static 'demo/plate_bc32h3.jpg' %}">载入样例</button>
+          <button class="btn btn-ghost" id="btnRetake" type="button" style="display:none">重拍</button>
+        </div>
+
+        <div class="readout" id="readout" style="margin-top:12px">等待抓拍…</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">识别结果与放行</h2>
+        <span class="panel-note">低置信度必须人工核对</span>
+      </div>
+      <div class="panel-body">
+        <label class="field-label" for="plateInput">车牌号（可人工修正）</label>
+        <input class="form-control mono" id="plateInput" placeholder="川A12345" maxlength="12" autocomplete="off">
+        <div class="field-error" data-error-for="plate"></div>
+
+        <div style="display:flex;gap:8px;margin-top:14px">
+          <button class="btn btn-primary" id="btnConfirm" type="button" style="flex:1">确认入场</button>
+          <button class="btn btn-ghost" id="btnClear" type="button">清空</button>
+        </div>
+
+        <div id="resultBox" style="margin-top:14px"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">在场车辆</h2>
+        <span class="panel-note">最近 {{ recent|length }} 条</span>
+      </div>
+      <div class="panel-body tight">
+        <table class="data">
+          <thead><tr><th>车牌</th><th>入场时间</th></tr></thead>
+          <tbody>
+            {% for item in recent %}
+              <tr>
+                <td><span class="plate">{{ item.plate }}</span></td>
+                <td class="num">{{ item.entry_time|date:"m-d H:i" }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="2" class="empty-row">暂无在场车辆</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/capture.js' %}?v=20261209d"></script>
+<script src="{% static 'js/passage.js' %}?v=20261209d"></script>
+<script>
+  initPassage({ direction: "in", threshold: {{ PLATE_THRESHOLD }} });
+</script>
+{% endblock %}

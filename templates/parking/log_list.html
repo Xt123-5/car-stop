@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}操作日志{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">操作日志</h1>
+    <p class="page-sub">补录、改价、作废、导入、收款都必须留痕；这张表是审计的唯一入口。</p>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">
+    <form class="toolbar" method="get" action="{% url 'log_list' %}">
+      <input class="form-control" type="text" name="q" value="{{ q }}" placeholder="按动作 / 对象搜索">
+      <button class="btn btn-ghost" type="submit">搜索</button>
+      {% if q %}<a class="btn btn-ghost" href="{% url 'log_list' %}">重置</a>{% endif %}
+    </form>
+    <span class="panel-note">共 {{ page_obj.paginator.count }} 条</span>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data">
+      <thead>
+        <tr><th style="width:160px">时间</th><th>操作人</th><th>动作</th><th>对象</th><th>明细</th></tr>
+      </thead>
+      <tbody>
+        {% for log in page_obj %}
+        <tr>
+          <td class="num muted">{{ log.created_at|date:"Y-m-d H:i:s" }}</td>
+          <td>{{ log.operator.username|default:"系统" }}</td>
+          <td><span class="pill st-free">{{ log.action }}</span></td>
+          <td class="mono">{{ log.target|default:"—" }}</td>
+          <td class="muted" style="max-width:520px">{{ log.detail|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="empty-row"><b>还没有操作日志</b>做一次进场或编辑就会写一条。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% include "_pager.html" %}
+</div>
+{% endblock %}
